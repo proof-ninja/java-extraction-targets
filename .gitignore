@@ -1,0 +1,15 @@
+# Upstream checkouts and builds (see scripts/env.sh)
+/_work/
+
+# Extraction output and compiled classes
+out/
+classes/
+
+# Rocq build products
+*.vo
+*.vos
+*.vok
+*.glob
+.*.aux
+.lia.cache
+.nia.cache
