@@ -7,7 +7,7 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 | ディレクトリ | 対象 | 状態 |
 |---|---|---|
 | [`compcert/`](compcert/) | [CompCert](https://github.com/AbsInt/CompCert) の `Cexec`（C の参照インタプリタ） | 抽出と javac が通る。本家 `ccomp -interp` との差分テスト（proof-ninja/rocq#59）は移行待ち |
-| [`zfcert/`](zfcert/) | [ZFCert](https://github.com/mir-ikbch/zfcert) | 移行待ち（proof-ninja/rocq#28） |
+| [`zfcert/`](zfcert/) | [ZFCert](https://github.com/mir-ikbch/zfcert) の証明カーネル | 抽出、javac、ランタイム検証 12 件が通る（proof-ninja/rocq#28） |
 | [`qasminfer/`](qasminfer/) | [QASMInfer](https://github.com/kaist-plrg/QASMInfer) | 移行待ち |
 
 ## 方針
