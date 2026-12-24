@@ -1,0 +1,335 @@
+diff --git a/driver/CsyntaxDump.ml b/driver/CsyntaxDump.ml
+new file mode 100644
+index 0000000..758b4ee
+--- /dev/null
++++ b/driver/CsyntaxDump.ml
+@@ -0,0 +1,301 @@
++(* Dump of a CompCert C (Csyntax) program as an S-expression, so that a
++   reimplementation of the interpreter (the Java extraction of Cexec,
++   proof-ninja/rocq#59) can run exactly the AST that the OCaml front end
++   produced.
++
++   Format:
++     (type.Ctor arg ...)   constructor of an inductive type or record;
++                           records list their fields in definition order
++     (pos N) (z N) (N N)   positive, Z, N in decimal
++     (str HEX)             string, as hex of its bytes
++     (true) (false)        bool
++     (list x ...)          list
++     (none) (some x)       option
++     (pair a b)            pair
++   The top-level form is
++     (program TYPES DEFS PUBLIC MAIN NAMES)
++   It leaves out prog_comp_env, which the reader rebuilds with
++   Ctypes.make_program. NAMES lists (pair ident (str name)) for the global
++   definitions, so that the reader can print traces with the names that
++   `ccomp -interp` prints. *)
++
++[@@@warning "-42-44-45"]  (* Ctypes and Csyntax deliberately shadow AST; typ is disambiguated by type *)
++
++open Format
++open Camlcoq
++open BinNums
++open AST
++open Values
++open Ctypes
++open Cop
++open Csyntax
++
++let c b name = fprintf b "(%s" name
++let e b = fprintf b ")"
++let sp b = fprintf b "@ "
++
++let ctor b name args = c b name; List.iter (fun f -> sp b; f b) args; e b
++let const name b = fprintf b "(%s)" name
++
++let z (x: coq_Z) b = fprintf b "(z %s)" (Z.to_string x)
++let pos (x: positive) b = fprintf b "(pos %s)" (Z.to_string (Zpos x))
++let n (x: coq_N) b =
++  fprintf b "(N %s)" (match x with N0 -> "0" | Npos p -> Z.to_string (Zpos p))
++let bool x b = fprintf b (if x then "(true)" else "(false)")
++let str (s: string) b =
++  fprintf b "(str ";
++  String.iter (fun ch -> fprintf b "%02x" (Char.code ch)) s;
++  fprintf b ")"
++let list f l b = c b "list"; List.iter (fun x -> sp b; f x b) l; e b
++let option f o b =
++  match o with None -> fprintf b "(none)" | Some x -> ctor b "some" [f x]
++let pair f g (x, y) b = ctor b "pair" [f x; g y]
++
++let ident = pos
++
++(* Floats *)
++
++let binary_float (x: Binary.binary_float) b =
++  match x with
++  | Binary.B754_zero s -> ctor b "binary_float.B754_zero" [bool s]
++  | Binary.B754_infinity s -> ctor b "binary_float.B754_infinity" [bool s]
++  | Binary.B754_nan (s, pl) -> ctor b "binary_float.B754_nan" [bool s; pos pl]
++  | Binary.B754_finite (s, m, ex) ->
++      ctor b "binary_float.B754_finite" [bool s; pos m; z ex]
++
++(* AST *)
++
++let xtype (x: xtype) =
++  const ("xtype." ^ match x with
++    | Xbool -> "Xbool" | Xint8signed -> "Xint8signed"
++    | Xint8unsigned -> "Xint8unsigned" | Xint16signed -> "Xint16signed"
++    | Xint16unsigned -> "Xint16unsigned" | Xint -> "Xint" | Xfloat -> "Xfloat"
++    | Xlong -> "Xlong" | Xsingle -> "Xsingle" | Xptr -> "Xptr"
++    | Xany32 -> "Xany32" | Xany64 -> "Xany64" | Xvoid -> "Xvoid")
++
++let typ (x: typ) =
++  const ("typ." ^ match x with
++    | Tint -> "Tint" | Tfloat -> "Tfloat" | Tlong -> "Tlong"
++    | Tsingle -> "Tsingle" | Tany32 -> "Tany32" | Tany64 -> "Tany64")
++
++let calling_convention (x: calling_convention) b =
++  ctor b "calling_convention.Mkcallconv"
++    [option z x.cc_vararg; bool x.cc_unproto; bool x.cc_structret]
++
++let signature (x: signature) b =
++  ctor b "signature.Mksignature"
++    [list xtype x.sig_args; xtype x.sig_res; calling_convention x.sig_cc]
++
++let memory_chunk (x: memory_chunk) =
++  const ("memory_chunk." ^ match x with
++    | Mbool -> "Mbool" | Mint8signed -> "Mint8signed"
++    | Mint8unsigned -> "Mint8unsigned" | Mint16signed -> "Mint16signed"
++    | Mint16unsigned -> "Mint16unsigned" | Mint32 -> "Mint32"
++    | Mint64 -> "Mint64" | Mfloat32 -> "Mfloat32" | Mfloat64 -> "Mfloat64"
++    | Many32 -> "Many32" | Many64 -> "Many64")
++
++let external_function (x: external_function) b =
++  let k name args = ctor b ("external_function." ^ name) args in
++  match x with
++  | EF_external (s, sg) -> k "EF_external" [str s; signature sg]
++  | EF_builtin (s, sg) -> k "EF_builtin" [str s; signature sg]
++  | EF_runtime (s, sg) -> k "EF_runtime" [str s; signature sg]
++  | EF_vload ch -> k "EF_vload" [memory_chunk ch]
++  | EF_vstore ch -> k "EF_vstore" [memory_chunk ch]
++  | EF_malloc -> k "EF_malloc" []
++  | EF_free -> k "EF_free" []
++  | EF_memcpy (sz, al) -> k "EF_memcpy" [z sz; z al]
++  | EF_annot (kind, s, tys) -> k "EF_annot" [pos kind; str s; list typ tys]
++  | EF_annot_val (kind, s, ty) -> k "EF_annot_val" [pos kind; str s; typ ty]
++  | EF_inline_asm (s, sg, clob) ->
++      k "EF_inline_asm" [str s; signature sg; list str clob]
++  | EF_debug (kind, id, tys) -> k "EF_debug" [pos kind; ident id; list typ tys]
++
++let init_data (x: init_data) b =
++  let k name args = ctor b ("init_data." ^ name) args in
++  match x with
++  | Init_int8 i -> k "Init_int8" [z i]
++  | Init_int16 i -> k "Init_int16" [z i]
++  | Init_int32 i -> k "Init_int32" [z i]
++  | Init_int64 i -> k "Init_int64" [z i]
++  | Init_float32 f -> k "Init_float32" [binary_float f]
++  | Init_float64 f -> k "Init_float64" [binary_float f]
++  | Init_space sz -> k "Init_space" [z sz]
++  | Init_addrof (id, ofs) -> k "Init_addrof" [ident id; z ofs]
++
++(* Values *)
++
++let value (x: coq_val) b =
++  let k name args = ctor b ("val." ^ name) args in
++  match x with
++  | Vundef -> k "Vundef" []
++  | Vint i -> k "Vint" [z i]
++  | Vlong i -> k "Vlong" [z i]
++  | Vfloat f -> k "Vfloat" [binary_float f]
++  | Vsingle f -> k "Vsingle" [binary_float f]
++  | Vptr (bl, ofs) -> k "Vptr" [pos bl; z ofs]
++
++(* Ctypes *)
++
++let signedness x =
++  const (match x with Signed -> "signedness.Signed" | Unsigned -> "signedness.Unsigned")
++
++let intsize x =
++  const ("intsize." ^ match x with I8 -> "I8" | I16 -> "I16" | I32 -> "I32" | IBool -> "IBool")
++
++let floatsize x =
++  const (match x with F32 -> "floatsize.F32" | F64 -> "floatsize.F64")
++
++let attr (x: attr) b =
++  ctor b "attr.Mk_attr" [bool x.attr_volatile; option n x.attr_alignas]
++
++let rec ty (x: coq_type) b =
++  let k name args = ctor b ("type." ^ name) args in
++  match x with
++  | Tvoid -> k "Tvoid" []
++  | Tint (sz, sg, a) -> k "Tint" [intsize sz; signedness sg; attr a]
++  | Tlong (sg, a) -> k "Tlong" [signedness sg; attr a]
++  | Tfloat (sz, a) -> k "Tfloat" [floatsize sz; attr a]
++  | Tpointer (t, a) -> k "Tpointer" [ty t; attr a]
++  | Tarray (t, len, a) -> k "Tarray" [ty t; z len; attr a]
++  | Tfunction (args, res, cc) ->
++      k "Tfunction" [list ty args; ty res; calling_convention cc]
++  | Tstruct (id, a) -> k "Tstruct" [ident id; attr a]
++  | Tunion (id, a) -> k "Tunion" [ident id; attr a]
++
++let struct_or_union x =
++  const (match x with Struct -> "struct_or_union.Struct" | Union -> "struct_or_union.Union")
++
++let member (x: member) b =
++  match x with
++  | Member_plain (id, t) -> ctor b "member.Member_plain" [ident id; ty t]
++  | Member_bitfield (id, sz, sg, a, w, padding) ->
++      ctor b "member.Member_bitfield"
++        [ident id; intsize sz; signedness sg; attr a; z w; bool padding]
++
++let composite_definition (Composite (id, su, ms, a)) b =
++  ctor b "composite_definition.Composite"
++    [ident id; struct_or_union su; list member ms; attr a]
++
++let bitfield x b =
++  match x with
++  | Full -> const "bitfield.Full" b
++  | Bits (sz, sg, pos_, width) ->
++      ctor b "bitfield.Bits" [intsize sz; signedness sg; z pos_; z width]
++
++(* Cop *)
++
++let unary_operation x =
++  const ("unary_operation." ^ match x with
++    | Onotbool -> "Onotbool" | Onotint -> "Onotint" | Oneg -> "Oneg"
++    | Oabsfloat -> "Oabsfloat")
++
++let binary_operation x =
++  const ("binary_operation." ^ match x with
++    | Oadd -> "Oadd" | Osub -> "Osub" | Omul -> "Omul" | Odiv -> "Odiv"
++    | Omod -> "Omod" | Oand -> "Oand" | Oor -> "Oor" | Oxor -> "Oxor"
++    | Oshl -> "Oshl" | Oshr -> "Oshr" | Oeq -> "Oeq" | One -> "One"
++    | Olt -> "Olt" | Ogt -> "Ogt" | Ole -> "Ole" | Oge -> "Oge")
++
++let incr_or_decr x =
++  const (match x with Incr -> "incr_or_decr.Incr" | Decr -> "incr_or_decr.Decr")
++
++(* Csyntax *)
++
++let rec expr (x: expr) b =
++  let k name args = ctor b ("expr." ^ name) args in
++  match x with
++  | Eval (v, t) -> k "Eval" [value v; ty t]
++  | Evar (id, t) -> k "Evar" [ident id; ty t]
++  | Efield (l, f, t) -> k "Efield" [expr l; ident f; ty t]
++  | Evalof (l, t) -> k "Evalof" [expr l; ty t]
++  | Ederef (r, t) -> k "Ederef" [expr r; ty t]
++  | Eaddrof (l, t) -> k "Eaddrof" [expr l; ty t]
++  | Eunop (op, r, t) -> k "Eunop" [unary_operation op; expr r; ty t]
++  | Ebinop (op, r1, r2, t) -> k "Ebinop" [binary_operation op; expr r1; expr r2; ty t]
++  | Ecast (r, t) -> k "Ecast" [expr r; ty t]
++  | Eseqand (r1, r2, t) -> k "Eseqand" [expr r1; expr r2; ty t]
++  | Eseqor (r1, r2, t) -> k "Eseqor" [expr r1; expr r2; ty t]
++  | Econdition (r1, r2, r3, t) -> k "Econdition" [expr r1; expr r2; expr r3; ty t]
++  | Esizeof (t', t) -> k "Esizeof" [ty t'; ty t]
++  | Ealignof (t', t) -> k "Ealignof" [ty t'; ty t]
++  | Eassign (l, r, t) -> k "Eassign" [expr l; expr r; ty t]
++  | Eassignop (op, l, r, tres, t) ->
++      k "Eassignop" [binary_operation op; expr l; expr r; ty tres; ty t]
++  | Epostincr (id, l, t) -> k "Epostincr" [incr_or_decr id; expr l; ty t]
++  | Ecomma (r1, r2, t) -> k "Ecomma" [expr r1; expr r2; ty t]
++  | Ecall (r1, rargs, t) -> k "Ecall" [expr r1; exprlist rargs; ty t]
++  | Ebuiltin (ef, tyargs, rargs, t) ->
++      k "Ebuiltin" [external_function ef; list ty tyargs; exprlist rargs; ty t]
++  | Eloc (bl, ofs, bf, t) -> k "Eloc" [pos bl; z ofs; bitfield bf; ty t]
++  | Eparen (r, tycast, t) -> k "Eparen" [expr r; ty tycast; ty t]
++
++and exprlist (x: exprlist) b =
++  match x with
++  | Enil -> const "exprlist.Enil" b
++  | Econs (r, rl) -> ctor b "exprlist.Econs" [expr r; exprlist rl]
++
++let rec statement (x: statement) b =
++  let k name args = ctor b ("statement." ^ name) args in
++  match x with
++  | Sskip -> k "Sskip" []
++  | Sdo r -> k "Sdo" [expr r]
++  | Ssequence (s1, s2) -> k "Ssequence" [statement s1; statement s2]
++  | Sifthenelse (r, s1, s2) -> k "Sifthenelse" [expr r; statement s1; statement s2]
++  | Swhile (r, s) -> k "Swhile" [expr r; statement s]
++  | Sdowhile (r, s) -> k "Sdowhile" [expr r; statement s]
++  | Sfor (s1, r, s2, s3) -> k "Sfor" [statement s1; expr r; statement s2; statement s3]
++  | Sbreak -> k "Sbreak" []
++  | Scontinue -> k "Scontinue" []
++  | Sreturn r -> k "Sreturn" [option expr r]
++  | Sswitch (r, ls) -> k "Sswitch" [expr r; labeled_statements ls]
++  | Slabel (lbl, s) -> k "Slabel" [ident lbl; statement s]
++  | Sgoto lbl -> k "Sgoto" [ident lbl]
++
++and labeled_statements (x: labeled_statements) b =
++  match x with
++  | LSnil -> const "labeled_statements.LSnil" b
++  | LScons (c_, s, ls) ->
++      ctor b "labeled_statements.LScons"
++        [option z c_; statement s; labeled_statements ls]
++
++let vars = list (pair ident ty)
++
++let func (f: coq_function) b =
++  ctor b "function.Mkfunction"
++    [ty f.fn_return; calling_convention f.fn_callconv;
++     vars f.fn_params; vars f.fn_vars; statement f.fn_body]
++
++let fundef (x: fundef) b =
++  match x with
++  | Internal f -> ctor b "fundef.Internal" [func f]
++  | External (ef, targs, tres, cc) ->
++      ctor b "fundef.External"
++        [external_function ef; list ty targs; ty tres; calling_convention cc]
++
++let globvar (v: coq_type globvar) b =
++  ctor b "globvar.Mkglobvar"
++    [ty v.gvar_info; list init_data v.gvar_init;
++     bool v.gvar_readonly; bool v.gvar_volatile]
++
++let globdef (x: (fundef, coq_type) globdef) b =
++  match x with
++  | Gfun f -> ctor b "globdef.Gfun" [fundef f]
++  | Gvar v -> ctor b "globdef.Gvar" [globvar v]
++
++let program (p: Csyntax.program) b =
++  ctor b "program"
++    [list composite_definition p.prog_types;
++     list (pair ident globdef) p.prog_defs;
++     list ident p.prog_public;
++     ident p.prog_main;
++     list (fun (id, _) -> pair ident str (id, extern_atom id)) p.prog_defs]
++
++let dump_file = ref ""
++
++let dump_program filename (p: Csyntax.program) =
++  let oc = open_out_bin filename in
++  let b = formatter_of_out_channel oc in
++  pp_set_margin b 120;
++  fprintf b "@[<hov 1>%t@]@." (program p);
++  close_out oc
+diff --git a/driver/Driver.ml b/driver/Driver.ml
+index 4f4588d..98c3774 100644
+--- a/driver/Driver.ml
++++ b/driver/Driver.ml
+@@ -386,7 +386,8 @@ let cmdline_actions =
+   Exact "-trace", Unit (fun () -> Interp.trace := 2);
+   Exact "-random", Unit (fun () -> Interp.mode := Interp.Random);
+   Exact "-all", Unit (fun () -> Interp.mode := Interp.All);
+-  Exact "-main", String (fun s -> main_function_name := s)
++  Exact "-main", String (fun s -> main_function_name := s);
++  Exact "-dump-csyntax", String (fun s -> CsyntaxDump.dump_file := s)
+  ]
+ (* Optimization options *)
+ (* -f options: come in -f and -fno- variants *)
+diff --git a/driver/Interp.ml b/driver/Interp.ml
+index 34cec7c..863c726 100644
+--- a/driver/Interp.ml
++++ b/driver/Interp.ml
+@@ -668,6 +668,9 @@ let execute prog =
+   match fixup_main prog with
+   | None -> exit 126
+   | Some prog1 ->
++      (* the program as executed, after fixup_main *)
++      if !CsyntaxDump.dump_file <> "" then
++        CsyntaxDump.dump_program !CsyntaxDump.dump_file prog1;
+       let wprog = world_program prog1 in
+       let wge = globalenv wprog in
+       match Genv.init_mem (program_of_program wprog) with
