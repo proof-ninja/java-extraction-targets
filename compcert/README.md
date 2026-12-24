@@ -1,6 +1,6 @@
 # CompCert
 
-CompCert の `cfrontend/Cexec.v`（C の参照インタプリタ）を Java に抽出する。本家の OCaml 抽出（`ccomp -interp`）と、実行 trace と戻り値を比べるのが目標（proof-ninja/rocq#59）。
+CompCert の `cfrontend/Cexec.v`（C の参照インタプリタ）を Java に抽出する。本家の OCaml 抽出（`ccomp -interp`）と、実行 trace と戻り値を比べるのが目標（proof-ninja/java-extraction-targets#3）。
 
 ## 準備
 
