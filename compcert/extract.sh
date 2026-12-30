@@ -8,13 +8,21 @@ set -eu
 name=$1
 lower=$(echo "$name" | tr '[:upper:]' '[:lower:]')
 cd "$TOP/compcert"
-# CompCert's load path, relative to its checkout.
-INC=$(sed "s#-R \([^ ]*\)#-R $COMPCERT/\1#g" "$COMPCERT/_CoqProject")
+# CompCert's load path (-R DIR NAME ...), with DIR made absolute. It is kept
+# in "$@", so that $COMPCERT may contain blanks.
+INC=$(cat "$COMPCERT/_CoqProject")
+# shellcheck disable=SC2086
+set -- $INC
+prev=
+for a do
+  shift
+  if [ "$prev" = -R ]; then set -- "$@" "$COMPCERT/$a"; else set -- "$@" "$a"; fi
+  prev=$a
+done
 rm -rf "out/$lower" "classes/$lower"; mkdir -p "out/$lower" "classes/$lower"
 
 start=$(date +%s)
-# shellcheck disable=SC2086
-rocq c -q $INC -w -all "$name.v"
+rocq c -q "$@" -w -all "$name.v"
 echo "extraction: $(( $(date +%s) - start ))s"
 wc -lc "out/$lower"/*.java
 
