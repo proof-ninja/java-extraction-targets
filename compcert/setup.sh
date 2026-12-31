@@ -14,4 +14,6 @@ cd "$COMPCERT"
 COQBIN=$ROCQBIN ./configure -ignore-coq-version "$COMPCERT_TARGET"
 make COQBIN="$ROCQBIN" depend
 make -j"$JOBS" COQBIN="$ROCQBIN" proof
-make -j"$JOBS" COQBIN="$ROCQBIN" all
+# Only ccomp: `ccomp -interp` needs no runtime library (whose build fails
+# on arm64 macOS for the x86_64-linux target).
+make -j"$JOBS" COQBIN="$ROCQBIN" ccomp
