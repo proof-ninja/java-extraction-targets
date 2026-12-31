@@ -18,6 +18,8 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 
 ## 準備
 
+抽出した Java のコンパイルと実行には JDK 25 以上が必要。
+
 1. fork をビルドする。`make world` を使う（`dune build -p` は Corelib の digest が変わり、Stdlib と整合しなくなる）。
 
    ```sh
@@ -33,7 +35,7 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 
 3. 対象ごとの準備は、各ディレクトリの README を参照。
 
-パスは環境変数で変えられる（`scripts/env.sh`）。
+パスは環境変数で変えられる（`scripts/env.sh`）。相対パスを指定すると、スクリプトを呼び出したディレクトリから見たものとして扱う（既定値は、このレポジトリから見た場所）。fork は空白を含まないパスに置く（空白があると Stdlib をビルドできない）。
 
 | 変数 | 既定値 | 意味 |
 |---|---|---|
@@ -41,7 +43,7 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 | `ROCQBIN` | `$ROCQ/_build/install/default/bin/` | `rocq` コマンドの場所 |
 | `WORK` | `./_work` | 上流のチェックアウト置き場 |
 | `STDLIB` / `COMPCERT` / `ZFCERT` | `$WORK/...` | 既存のチェックアウトを使うときに指定 |
-| `JOBS` | `nproc` | 並列数 |
+| `JOBS` | CPU の数 | 並列数 |
 
 ## fork を更新したとき
 
