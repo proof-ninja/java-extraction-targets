@@ -11,7 +11,8 @@
 # run java/DriverCompcert.java on the dump with the extracted classes of
 # Cexec1 (compcert/extract.sh Cexec1), and compare stdout and the exit status
 # after normalization (see below). Results go to $WORK/difftest/.
-# Exits 1 if any file differs or times out.
+# Exits 1 if any file differs or times out, 2 if the tests cannot be run
+# (e.g. the test programs are missing).
 set -u
 # Make the given file names absolute before changing directory.
 for a do
@@ -90,6 +91,8 @@ SPLITTIME='s/(?<=.)(Time [0-9]+: (observable event|program terminated))/\n$1/g'
 run_one() {  # run_one FILE.c DIR FLAGS
   c=$1; d=$2; flags=$3
   n=$(basename "$c" .c)
+  # A dump left from a previous run must not be used if ccomp fails.
+  rm -f "$d/$n.sexp"
   (cd "$(dirname "$c")" && "$CCOMP" $CCOMPFLAGS $flags -interp -dump-csyntax "$d/$n.sexp" "$(basename "$c")") \
     > "$d/$n.ccomp.out" 2> "$d/$n.ccomp.err"
   ce=$?
@@ -131,7 +134,10 @@ for a in "$@"; do
   esac
   mkdir -p "$d"
   d=$(cd "$d" && pwd)
-  for c in $(files "$a"); do
+  # `exit` in files only leaves the command substitution: check it here.
+  list=$(files "$a") || { echo "cannot list the test programs of $a" >&2; exit 2; }
+  [ -n "$list" ] || { echo "no test programs for $a in $TESTS: run compcert/setup.sh" >&2; exit 2; }
+  for c in $list; do
     run_one "$c" "$d" "$flags"
   done
 done

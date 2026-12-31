@@ -12,6 +12,12 @@
 //   Interp.ml, prints the result, and returns its length. Any other external
 //   function gets stuck, as in Interp.ml;
 // - the exit status is the return value of main, or 126 when stuck.
+//
+// This file is derived from driver/Interp.ml of CompCert, by Xavier Leroy,
+// Copyright Institut National de Recherche en Informatique et en Automatique.
+// Interp.ml is under the INRIA Non-Commercial License Agreement only, so this
+// file is distributed under the same license (compcert/LICENSE-INRIA), not
+// under the LGPL-2.1 of this repository.
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Path;

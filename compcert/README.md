@@ -45,9 +45,7 @@ compcert/difftest.sh c
 compcert/difftest.sh path/to/foo.c ...
 ```
 
-結果は `$WORK/difftest/` に置かれる。ファイルごとに、AST（`.sexp`）、両側の出力（`.ccomp.out` / `.java.out`）、正規化した出力（`.norm`）ができる。1 本でも食い違うかタイムアウトすると、終了コードは 1 になる。
-
-**現状では proof-ninja/rocq#80（余帰納型 `world` の宣言）が必要。** `java_extraction` ブランチの fork では `world` の宣言の位置に文字列が出力され、Cexec1 の javac が通らない。#80 のブランチ（`fix/java-coinductive`）をビルドして、`ROCQ`（または `ROCQBIN`）でそれを指す。#80 がマージされたら、この注記は消す。
+結果は `$WORK/difftest/` に置かれる。ファイルごとに、AST（`.sexp`）、両側の出力（`.ccomp.out` / `.java.out`）、正規化した出力（`.norm`）ができる。1 本でも食い違うかタイムアウトすると、終了コードは 1 になる。テスト用のプログラムが見つからないときなど、テストを実行できない場合は 2 になる。
 
 | ファイル | 内容 |
 |---|---|
@@ -56,6 +54,8 @@ compcert/difftest.sh path/to/foo.c ...
 | `java/DriverCompcert.java` | 本家 `Interp.ml` の既定動作に合わせたドライバ。引数なしで実行すると、`Cexec1.v` の 3 つのプログラムでセルフテストをする |
 | `difftest.sh` | 両側を実行し、出力を正規化して比べる |
 | `make-small-c.sh` | `test/c` のうち時間のかかる 7 本の、規模の定数だけを小さくした版を作る |
+
+`patches/dump-csyntax.patch` と `java/DriverCompcert.java` は、本家の `driver/Interp.ml` などをもとにしているので、LGPL-2.1 ではなく INRIA の非商用ライセンス（`LICENSE-INRIA`）で配布する。
 
 ### AST の書き出し
 
@@ -85,7 +85,7 @@ compcert/difftest.sh path/to/foo.c ...
 
 ### 結果
 
-2026-12-24 に、arm64 macOS で proof-ninja/rocq#80（`542a4f4`）を使って実行した結果。**70 本すべてが本家と一致した**（全体で約 70 秒）。
+2027-01-01 に、arm64 macOS で CompCert `71262a2` と proof-ninja/rocq#80（`542a4f4`）を使って実行した結果。**70 本すべてが本家と一致した**。
 
 | 対象 | 本数 | 結果 |
 |---|---|---|
@@ -93,6 +93,6 @@ compcert/difftest.sh path/to/foo.c ...
 | `test/c`（そのまま実行） | 17 | 全一致。どれも本家が対応していない外部関数（`memset`、`calloc`、`sqrt`、`strlen` など）で止まるので、止まるまでの出力を比べている |
 | `test/c`（`make-small-c.sh` で縮小） | 7 | 全一致。`spectral` は `sqrt` で止まる |
 
-proof-ninja/java-extraction-targets#3 の段階 4（`x86_64-macos` で configure した CompCert `71262a2`）とも、本数と regression の行数が同じだった。
+proof-ninja/java-extraction-targets#3 の段階 4（同じ CompCert `71262a2` を `x86_64-macos` で configure）とも、本数と regression の行数が同じだった。
 
 速さは、同じ規模の fib で本家の約 5〜6 倍遅い（段階 4 での測定。fib(25) は約 376 万ステップで、本家が 1.3 秒、Java が JVM の起動込みで 7.3 秒）。

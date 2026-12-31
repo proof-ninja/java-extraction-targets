@@ -1,3 +1,12 @@
+Add `-dump-csyntax FILE` to ccomp: dump the Csyntax AST that `ccomp -interp`
+runs.
+
+This patch modifies driver/Interp.ml and driver/Driver.ml of CompCert
+(Copyright Institut National de Recherche en Informatique et en Automatique),
+which are under the INRIA Non-Commercial License Agreement only. The patch is
+distributed under the same license (compcert/LICENSE-INRIA), not under the
+LGPL-2.1 of this repository.
+
 diff --git a/driver/CsyntaxDump.ml b/driver/CsyntaxDump.ml
 new file mode 100644
 index 0000000..758b4ee
@@ -6,7 +15,7 @@ index 0000000..758b4ee
 @@ -0,0 +1,301 @@
 +(* Dump of a CompCert C (Csyntax) program as an S-expression, so that a
 +   reimplementation of the interpreter (the Java extraction of Cexec,
-+   proof-ninja/rocq#59) can run exactly the AST that the OCaml front end
++   proof-ninja/java-extraction-targets#3) can run exactly the AST that the OCaml front end
 +   produced.
 +
 +   Format:
