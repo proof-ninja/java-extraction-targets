@@ -12,7 +12,7 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 
 ## 方針
 
-- 上流のソースはこのレポジトリに入れない。`scripts/versions.sh` に URL とコミットを書き、スクリプトで `_work/` に取ってくる。抽出した Java も生成物として commit しない（CompCert は非商用ライセンスなので、抽出結果の再配布もできない）。
+- 上流のソースはこのレポジトリに入れない。`scripts/versions.sh` に URL とコミットを書き、スクリプトで `_work/` に取ってくる。抽出した Java も生成物として commit しない（CompCert の抽出結果は、INRIA の非商用ライセンスの部分を含むので、LGPL では再配布できない）。
 - ここに置くのは、自分たちで書いたもの（抽出用の `.v`、Java のドライバ、スクリプト、上流へのパッチ）だけ。
 - 実験で Java extraction のバグが見つかったら、最小の再現を proof-ninja/rocq の test-suite に入れて、そちらで直す。
 
@@ -51,4 +51,9 @@ Java extraction 本体の開発と小さな回帰テストは、これまでど�
 
 ## ライセンス
 
-このレポジトリのファイルは LGPL-2.1（`LICENSE`）。上流のプロジェクトにはそれぞれのライセンスが適用される。
+次の 2 つを除き、このレポジトリのファイルは LGPL-2.1（`LICENSE`）。上流のプロジェクトにはそれぞれのライセンスが適用される。
+
+- `compcert/java/DriverCompcert.java`
+- `compcert/patches/dump-csyntax.patch`
+
+この 2 つは、CompCert の `driver/Interp.ml` と `driver/Driver.ml` をもとにしている。どちらも LGPL とのデュアルライセンスの対象ではないので、元と同じ INRIA Non-Commercial License Agreement（`compcert/LICENSE-INRIA`）で配布する。使えるのは教育、研究、評価などの非商用の目的に限られる。
