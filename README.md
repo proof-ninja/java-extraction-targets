@@ -4,11 +4,11 @@
 
 Java extraction 本体の開発と小さな回帰テストは、これまでどおり proof-ninja/rocq で行います。ここに置くのは、外部のライブラリを使った規模の大きい実験です。
 
-| ディレクトリ | 対象 |
-|---|---|
-| [`compcert/`](compcert/) | [CompCert](https://github.com/AbsInt/CompCert) の `Cexec`（C の参照インタプリタ） |
-| [`zfcert/`](zfcert/) | [ZFCert](https://github.com/mir-ikbch/zfcert) の証明カーネル |
-| [`qasminfer/`](qasminfer/) | [QASMInfer](https://github.com/kaist-plrg/QASMInfer) |
+| ディレクトリ | 対象 | issue |
+|---|---|---|
+| [`compcert/`](compcert/) | [CompCert](https://github.com/AbsInt/CompCert) の `Cexec`（C の参照インタプリタ） | [#3](https://github.com/proof-ninja/java-extraction-targets/issues/3) |
+| [`zfcert/`](zfcert/) | [ZFCert](https://github.com/mir-ikbch/zfcert) の証明カーネル | [#14](https://github.com/proof-ninja/java-extraction-targets/issues/14) |
+| [`qasminfer/`](qasminfer/) | [QASMInfer](https://github.com/kaist-plrg/QASMInfer) | [#15](https://github.com/proof-ninja/java-extraction-targets/issues/15) |
 
 ## 方針
 
